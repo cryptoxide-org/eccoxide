@@ -83,9 +83,5 @@ impl Fp {
 #[cfg(test)]
 mod tests {
     use super::Fp;
-    use crate::{fiat_field_sqrt_unittest, fiat_field_unittest};
-
-    fiat_field_unittest!(Fp);
-    crate::fiat_field_safegcd_unittest!(Fp);
-    fiat_field_sqrt_unittest!(Fp);
+    crate::fiat_field_standard_unittest!(Fp);
 }

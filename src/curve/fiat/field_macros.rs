@@ -731,7 +731,13 @@ macro_rules! fiat_field_montgomery_impl {
             /// result in a panic
             pub fn inverse_safegcd(&self) -> Self {
                 assert!(!self.is_zero());
+                self.inverse_safegcd_or_zero()
+            }
 
+            /// [`Self::inverse_safegcd`] without the non-zero precondition:
+            /// returns 0 for 0, in constant time, as the Fermat inverse
+            /// `self^(p-2)` does.
+            pub(crate) fn inverse_safegcd_or_zero(&self) -> Self {
                 // the saturated two's-complement representation of f and g
                 // uses one extra limb compared to a field element.
                 const SAT_LIMBS: usize = $FE_LIMBS_SIZE + 1;
@@ -1011,6 +1017,200 @@ macro_rules! fiat_field_sqrt_define {
         impl FieldSqrt for $FE {
             fn sqrt(&self) -> CtOption<$FE> {
                 self.sqrt()
+            }
+        }
+    };
+}
+
+/// Define a `NonZeroScalar` wrapper around a curve's `Scalar` type.
+///
+/// The type invariant is that the wrapped scalar is never zero. This allows
+/// [`NonZeroScalar::inverse`] to skip the runtime zero check (and its branch /
+/// panic), while keeping [`Scalar::inverse`] unchanged for compatibility.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! fiat_nonzero_scalar_impl {
+    ($(#[$outer:meta])* $NZS:ident, $SCALAR:ident) => {
+        $(#[$outer])*
+        #[derive(Clone)]
+        pub struct $NZS($SCALAR);
+
+        impl $NZS {
+            /// The multiplicative identity (`1`).
+            pub const ONE: Self = Self::new_unchecked($SCALAR::one());
+
+            /// The multiplicative identity (`1`).
+            pub const fn one() -> Self {
+                Self::ONE
+            }
+
+            /// Construct a non-zero scalar from a scalar, in constant time.
+            ///
+            /// Returns a `CtOption` that is present when `scalar` is non-zero
+            /// and absent when `scalar` is zero. When absent, the carried
+            /// placeholder is `1` so the non-zero invariant still holds if fed
+            /// through further constant-time operations (such as
+            /// `CtOption::map`).
+            pub fn new(scalar: $SCALAR) -> $crate::mp::ct::CtOption<Self> {
+                let nonzero = <$SCALAR as $crate::mp::ct::CtZero>::ct_nonzero(&scalar);
+                let safe = <$SCALAR as $crate::mp::ct::CtSelect>::ct_select(
+                    nonzero,
+                    &scalar,
+                    &$SCALAR::one(),
+                );
+                $crate::mp::ct::CtOption::from((nonzero, Self(safe)))
+            }
+
+            /// Construct a non-zero scalar without checking that `scalar` is
+            /// non-zero.
+            ///
+            /// Crate-internal constructor for callers that already know
+            /// `scalar` cannot be zero. Passing zero violates the type
+            /// invariant.
+            pub(crate) const fn new_unchecked(scalar: $SCALAR) -> Self {
+                Self(scalar)
+            }
+
+            /// Borrow the underlying scalar.
+            pub const fn as_scalar(&self) -> &$SCALAR {
+                &self.0
+            }
+
+            /// Unwrap into the underlying scalar.
+            pub const fn into_scalar(self) -> $SCALAR {
+                self.0
+            }
+
+            /// Get the multiplicative inverse.
+            ///
+            /// Because a `NonZeroScalar` is guaranteed to be non-zero, this
+            /// performs no zero check, never panics, and runs in constant time.
+            pub fn inverse(&self) -> Self {
+                self.inverse_safegcd()
+            }
+
+            /// Get the multiplicative inverse using the Bernstein-Yang "safegcd"
+            /// constant-time modular inversion algorithm, without a zero check.
+            pub fn inverse_safegcd(&self) -> Self {
+                Self::new_unchecked(self.0.inverse_safegcd_or_zero())
+            }
+
+            /// Return the square of this non-zero scalar.
+            ///
+            /// Since the scalar field has prime order, the square of a
+            /// non-zero scalar is always non-zero.
+            pub fn square(&self) -> Self {
+                Self::new_unchecked(self.0.square())
+            }
+        }
+
+        impl PartialEq for $NZS {
+            fn eq(&self, other: &Self) -> bool {
+                <$NZS as $crate::mp::ct::CtEqual>::ct_eq(self, other).is_true()
+            }
+        }
+        impl Eq for $NZS {}
+
+        impl core::fmt::Debug for $NZS {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                core::fmt::Debug::fmt(&self.0, f)
+            }
+        }
+
+        impl core::fmt::Display for $NZS {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                core::fmt::Display::fmt(&self.0, f)
+            }
+        }
+
+        impl $crate::mp::ct::CtEqual<$NZS> for $NZS {
+            fn ct_eq(&self, other: &$NZS) -> $crate::mp::ct::Choice {
+                <$SCALAR as $crate::mp::ct::CtEqual>::ct_eq(&self.0, &other.0)
+            }
+        }
+
+        impl $crate::mp::ct::CtSelect for $NZS {
+            fn ct_select(cond: $crate::mp::ct::Choice, a: &$NZS, b: &$NZS) -> $NZS {
+                Self::new_unchecked(<$SCALAR as $crate::mp::ct::CtSelect>::ct_select(
+                    cond, &a.0, &b.0,
+                ))
+            }
+            fn ct_assign(&mut self, cond: $crate::mp::ct::Choice, other: &$NZS) {
+                <$SCALAR as $crate::mp::ct::CtSelect>::ct_assign(&mut self.0, cond, &other.0);
+            }
+        }
+
+        impl AsRef<$SCALAR> for $NZS {
+            fn as_ref(&self) -> &$SCALAR {
+                &self.0
+            }
+        }
+
+        impl core::ops::Deref for $NZS {
+            type Target = $SCALAR;
+
+            fn deref(&self) -> &Self::Target {
+                &self.0
+            }
+        }
+
+        impl From<$NZS> for $SCALAR {
+            fn from(nz: $NZS) -> $SCALAR {
+                nz.0
+            }
+        }
+
+        impl From<&$NZS> for $SCALAR {
+            fn from(nz: &$NZS) -> $SCALAR {
+                nz.0.clone()
+            }
+        }
+
+        impl core::ops::Neg for $NZS {
+            type Output = $NZS;
+
+            fn neg(self) -> Self::Output {
+                Self::new_unchecked(-self.0)
+            }
+        }
+
+        impl core::ops::Neg for &$NZS {
+            type Output = $NZS;
+
+            fn neg(self) -> Self::Output {
+                $NZS::new_unchecked(-&self.0)
+            }
+        }
+
+        impl<'a, 'b> core::ops::Mul<&'b $NZS> for &'a $NZS {
+            type Output = $NZS;
+
+            fn mul(self, other: &'b $NZS) -> $NZS {
+                $NZS::new_unchecked(&self.0 * &other.0)
+            }
+        }
+
+        impl<'b> core::ops::Mul<&'b $NZS> for $NZS {
+            type Output = $NZS;
+
+            fn mul(self, other: &'b $NZS) -> $NZS {
+                &self * other
+            }
+        }
+
+        impl<'a> core::ops::Mul<$NZS> for &'a $NZS {
+            type Output = $NZS;
+
+            fn mul(self, other: $NZS) -> $NZS {
+                self * &other
+            }
+        }
+
+        impl core::ops::Mul<$NZS> for $NZS {
+            type Output = $NZS;
+
+            fn mul(self, other: $NZS) -> $NZS {
+                &self * &other
             }
         }
     };
@@ -1372,5 +1572,132 @@ macro_rules! fiat_field_sqrt_unittest {
                 tested - 1
             )
         }
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! fiat_nonzero_scalar_unittest {
+    ($SCALAR:ident, $NZS:ident) => {
+        #[test]
+        fn nonzero_new_and_unchecked() {
+            // zero is rejected by `new`, carrying `1` as a valid placeholder
+            let zero_opt = $NZS::new($SCALAR::zero());
+            assert!(zero_opt.is_present().is_false());
+            let (present, placeholder) = zero_opt.into_parts();
+            assert!(present.is_false());
+            assert_eq!(placeholder, $NZS::ONE);
+            assert_eq!(placeholder.inverse(), $NZS::ONE);
+            assert!($NZS::new($SCALAR::zero()).into_option().is_none());
+
+            // non-zero values are accepted and round-trip
+            for s in [
+                $SCALAR::one(),
+                $SCALAR::from_u64(2),
+                $SCALAR::from_u64(0x1234_5678_9abc_def0),
+                -$SCALAR::one(),
+            ] {
+                let opt = $NZS::new(s.clone());
+                assert!(opt.is_present().is_true());
+                let nz = opt.into_option().expect("non-zero scalar must be accepted");
+                assert_eq!(nz.as_scalar(), &s);
+                assert_eq!(nz.as_ref(), &s);
+                assert_eq!(&*nz, &s);
+                assert_eq!($SCALAR::from(&nz), s);
+                assert_eq!($SCALAR::from(nz.clone()), s);
+                assert_eq!(nz.clone().into_scalar(), s);
+
+                // crate-internal unchecked constructor agrees
+                let nz_unchecked = $NZS::new_unchecked(s.clone());
+                assert_eq!(nz_unchecked, nz);
+            }
+
+            // `new_unchecked` and `NonZeroScalar::inverse` perform no zero check
+            let unchecked_zero = $NZS::new_unchecked($SCALAR::zero());
+            assert_eq!(unchecked_zero.inverse().into_scalar(), $SCALAR::zero());
+        }
+
+        #[test]
+        #[should_panic]
+        fn scalar_zero_inverse_still_panics() {
+            let _ = $SCALAR::zero().inverse();
+        }
+
+        #[test]
+        fn nonzero_inverse() {
+            for i in 1..124u64 {
+                let s = $SCALAR::from_u64(i);
+                let nz = $NZS::new(s.clone()).into_option().unwrap();
+                let inv = nz.inverse();
+                assert_eq!(inv.as_scalar(), &s.inverse());
+                assert_eq!(&nz * &inv, $NZS::ONE);
+                assert_eq!(inv.inverse(), nz);
+            }
+
+            // full-width sweep across the field
+            let mut acc = $SCALAR::from_u64(0x9e37_79b9_7f4a_7c15);
+            for i in 0..32u64 {
+                acc = acc.square() * &$SCALAR::from_u64(i | 1);
+                if let Some(nz) = $NZS::new(acc.clone()).into_option() {
+                    let inv = nz.inverse();
+                    assert_eq!(inv.as_scalar(), &acc.inverse());
+                    assert_eq!(&nz * &inv, $NZS::ONE);
+                }
+            }
+        }
+
+        #[test]
+        fn nonzero_ops_and_traits() {
+            use $crate::mp::ct::{Choice, CtEqual, CtSelect};
+
+            let a = $NZS::new($SCALAR::from_u64(7)).into_option().unwrap();
+            let b = $NZS::new($SCALAR::from_u64(11)).into_option().unwrap();
+
+            assert_eq!($NZS::one(), $NZS::ONE);
+            assert_eq!(&a * &b, $NZS::new($SCALAR::from_u64(77)).into_option().unwrap());
+            assert_eq!(a.clone() * &b, &a * b.clone());
+            assert_eq!(a.clone() * b.clone(), &a * &b);
+            assert_eq!(a.square(), &a * &a);
+            assert_eq!((-&a).as_scalar(), &(-a.as_scalar()));
+            assert_eq!(-a.clone(), -&a);
+            assert_eq!(a.to_bytes(), a.as_scalar().to_bytes());
+            assert_eq!(alloc::format!("{:?}", a), alloc::format!("{:?}", a.as_scalar()));
+            assert_eq!(alloc::format!("{}", a), alloc::format!("{}", a.as_scalar()));
+
+            assert!(a.ct_eq(&a).is_true());
+            assert!(a.ct_eq(&b).is_false());
+            assert_eq!($NZS::ct_select(Choice::TRUE, &a, &b), a);
+            assert_eq!($NZS::ct_select(Choice::FALSE, &a, &b), b);
+            let mut x = a.clone();
+            x.ct_assign(Choice::FALSE, &b);
+            assert_eq!(x, a);
+            x.ct_assign(Choice::TRUE, &b);
+            assert_eq!(x, b);
+        }
+    };
+}
+
+/// Standard unit test suite for a prime base field (field arithmetic,
+/// safegcd vs. Fermat inversion, and square roots).
+#[doc(hidden)]
+#[macro_export]
+macro_rules! fiat_field_standard_unittest {
+    ($FE:ident) => {
+        $crate::fiat_field_unittest!($FE);
+        $crate::fiat_field_safegcd_unittest!($FE);
+        $crate::fiat_field_sqrt_unittest!($FE);
+    };
+}
+
+/// Standard unit test suite for a curve scalar field and its `NonZeroScalar`
+/// wrapper (field arithmetic, safegcd vs. Fermat inversion, and non-zero
+/// scalar construction, inversion and ops).
+#[doc(hidden)]
+#[macro_export]
+macro_rules! fiat_scalar_standard_unittest {
+    ($SCALAR:ident, $NZS:ident) => {
+        $crate::fiat_field_unittest!($SCALAR);
+        $crate::fiat_field_safegcd_unittest!($SCALAR);
+        $crate::fiat_nonzero_scalar_unittest!($SCALAR, $NZS);
     };
 }

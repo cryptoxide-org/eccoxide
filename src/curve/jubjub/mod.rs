@@ -27,7 +27,7 @@ use core::ops::{Add, Mul, Neg, Sub};
 
 pub mod scalar;
 
-pub use scalar::Scalar;
+pub use scalar::{NonZeroScalar, Scalar};
 
 /// The Jubjub base field: the BLS12-381 scalar field `Fr`, over which the curve
 /// coordinates live.

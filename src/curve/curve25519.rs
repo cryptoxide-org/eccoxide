@@ -371,6 +371,12 @@ impl Scalar {
     }
 }
 
+crate::fiat_nonzero_scalar_impl!(
+    #[doc = "Non-zero element of the curve25519 / edwards25519 scalar field"]
+    NonZeroScalar,
+    Scalar
+);
+
 // ***********************************************************************
 // Curve definitions
 // ***********************************************************************
@@ -1750,16 +1756,11 @@ pub(crate) mod hash_to_curve;
 mod tests {
     mod fe {
         use super::super::FieldElement;
-        use crate::{fiat_field_sqrt_unittest, fiat_field_unittest};
-        fiat_field_unittest!(FieldElement);
-        crate::fiat_field_safegcd_unittest!(FieldElement);
-        fiat_field_sqrt_unittest!(FieldElement);
+        crate::fiat_field_standard_unittest!(FieldElement);
     }
     mod sc {
-        use super::super::Scalar;
-        use crate::fiat_field_unittest;
-        fiat_field_unittest!(Scalar);
-        crate::fiat_field_safegcd_unittest!(Scalar);
+        use super::super::{NonZeroScalar, Scalar};
+        crate::fiat_scalar_standard_unittest!(Scalar, NonZeroScalar);
     }
     mod curve {
         use super::super::*;

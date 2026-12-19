@@ -56,4 +56,4 @@ pub use fp::Fp;
 pub use fp2::Fp2;
 pub use fp6::Fp6;
 pub use fp12::Fp12;
-pub use scalar::Scalar;
+pub use scalar::{NonZeroScalar, Scalar};

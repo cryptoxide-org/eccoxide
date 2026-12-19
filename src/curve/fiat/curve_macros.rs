@@ -505,6 +505,26 @@ macro_rules! fiat_curve_point_unittest {
         }
     };
 }
+
+/// Standard unit test modules (`fe`, `gm`, `point`) for a fiat Weierstrass
+/// curve. Invoke inside the curve's `#[cfg(test)] mod tests { ... }`.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! fiat_weierstrass_curve_unittest {
+    () => {
+        mod fe {
+            use super::super::FieldElement;
+            $crate::fiat_field_standard_unittest!(FieldElement);
+        }
+        mod gm {
+            use super::super::{NonZeroScalar, Scalar};
+            $crate::fiat_scalar_standard_unittest!(Scalar, NonZeroScalar);
+        }
+        mod point {
+            $crate::fiat_curve_point_unittest!();
+        }
+    };
+}
 /*
 
 #[cfg(test)]

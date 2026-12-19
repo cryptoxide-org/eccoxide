@@ -261,22 +261,15 @@ fiat_define_weierstrass_curve!(FieldElement);
 fiat_define_weierstrass_curve_am3!(FieldElement);
 fiat_define_weierstrass_points!(FieldElement);
 
+crate::fiat_nonzero_scalar_impl!(
+    #[doc = "Non-zero element of the scalar prime field for SM2"]
+    NonZeroScalar,
+    Scalar
+);
+
 #[cfg(test)]
 mod tests {
-    mod fe {
-        use super::super::FieldElement;
-        use crate::{fiat_field_sqrt_unittest, fiat_field_unittest};
-
-        fiat_field_unittest!(FieldElement);
-        crate::fiat_field_safegcd_unittest!(FieldElement);
-        fiat_field_sqrt_unittest!(FieldElement);
-    }
-    mod gm {
-        use super::super::Scalar;
-        use crate::fiat_field_unittest;
-        fiat_field_unittest!(Scalar);
-        crate::fiat_field_safegcd_unittest!(Scalar);
-    }
+    crate::fiat_weierstrass_curve_unittest!();
 
     mod endian {
         use super::super::{FieldElement, Scalar};
@@ -293,10 +286,6 @@ mod tests {
             assert_eq!(s.to_bytes(), s.to_bytes_be());
             assert_eq!(Scalar::from_bytes(&s.to_bytes_be()).unwrap(), s);
         }
-    }
-
-    mod point {
-        crate::fiat_curve_point_unittest!();
     }
 
     mod group {

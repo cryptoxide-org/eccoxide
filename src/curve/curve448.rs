@@ -382,6 +382,12 @@ impl Scalar {
     }
 }
 
+crate::fiat_nonzero_scalar_impl!(
+    #[doc = "Non-zero element of the curve448 / edwards448 scalar field"]
+    NonZeroScalar,
+    Scalar
+);
+
 // ***********************************************************************
 // Curve448 Montgomery form: B y^2 = x^3 + A x^2 + x , with A = 156326, B = 1
 // ***********************************************************************
@@ -1632,10 +1638,7 @@ impl crate::curve::group::CurveGroup for Point {
 mod tests {
     mod fe {
         use super::super::FieldElement;
-        use crate::{fiat_field_sqrt_unittest, fiat_field_unittest};
-        fiat_field_unittest!(FieldElement);
-        crate::fiat_field_safegcd_unittest!(FieldElement);
-        fiat_field_sqrt_unittest!(FieldElement);
+        crate::fiat_field_standard_unittest!(FieldElement);
 
         /// Left-to-right square-and-multiply by a big-endian exponent, the
         /// plain reference for the addition chains.
@@ -1731,10 +1734,8 @@ mod tests {
     }
 
     mod sc {
-        use super::super::Scalar;
-        use crate::fiat_field_unittest;
-        fiat_field_unittest!(Scalar);
-        crate::fiat_field_safegcd_unittest!(Scalar);
+        use super::super::{NonZeroScalar, Scalar};
+        crate::fiat_scalar_standard_unittest!(Scalar, NonZeroScalar);
 
         // q - 1, little-endian
         fn order_m1_le() -> [u8; 56] {

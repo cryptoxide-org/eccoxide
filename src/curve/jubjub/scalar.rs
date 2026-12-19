@@ -77,13 +77,16 @@ impl Scalar {
     }
 }
 
+crate::fiat_nonzero_scalar_impl!(
+    #[doc = "Non-zero element of the Jubjub scalar prime field"]
+    NonZeroScalar,
+    Scalar
+);
+
 #[cfg(test)]
 mod tests {
-    use super::Scalar;
-    use crate::fiat_field_unittest;
-
-    fiat_field_unittest!(Scalar);
-    crate::fiat_field_safegcd_unittest!(Scalar);
+    use super::{NonZeroScalar, Scalar};
+    crate::fiat_scalar_standard_unittest!(Scalar, NonZeroScalar);
 
     #[test]
     fn modulus_is_r() {
