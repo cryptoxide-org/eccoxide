@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 - 2026-12-21
 
 - **curve448**: `Scalar`, the scalar field of prime order
   2^446 - 13818066809895115352007386748515426880336692474882178609894547503885
