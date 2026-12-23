@@ -232,6 +232,7 @@ pub(crate) const fn square_n(
 mod tests {
     use super::*;
     use crate::curve::fiat::p448_solinas_64::{fiat_p448_carry_mul, fiat_p448_carry_square};
+    use crate::tests::rng::Rng;
 
     /// The loose bound of the fiat representation, inclusive.
     const LOOSE_MAX: u64 = 0x300000000000000;
@@ -240,37 +241,28 @@ mod tests {
 
     const TIGHT_ZERO: fiat_p448_tight_field_element = fiat_p448_tight_field_element([0; 8]);
 
-    /// xorshift64*, enough to spread test inputs over the loose range.
-    struct Rng(u64);
-    impl Rng {
-        fn next(&mut self) -> u64 {
-            self.0 ^= self.0 >> 12;
-            self.0 ^= self.0 << 25;
-            self.0 ^= self.0 >> 27;
-            self.0.wrapping_mul(0x2545_f491_4f6c_dd1d)
+    /// A limb in `0..=LOOSE_MAX`, biased towards the edges of the range.
+    fn random_limb(rng: &mut Rng) -> u64 {
+        const EDGES: [u64; 8] = [
+            0,
+            1,
+            (1 << 56) - 1,
+            1 << 56,
+            (2 << 56) - 1,
+            2 << 56,
+            LOOSE_MAX - 1,
+            LOOSE_MAX,
+        ];
+        let r = rng.next_u64();
+        if r & 3 == 0 {
+            EDGES[(r >> 2) as usize & 7]
+        } else {
+            (r >> 2) % (LOOSE_MAX + 1)
         }
-        /// A limb in `0..=LOOSE_MAX`, biased towards the edges of the range.
-        fn limb(&mut self) -> u64 {
-            const EDGES: [u64; 8] = [
-                0,
-                1,
-                (1 << 56) - 1,
-                1 << 56,
-                (2 << 56) - 1,
-                2 << 56,
-                LOOSE_MAX - 1,
-                LOOSE_MAX,
-            ];
-            let r = self.next();
-            if r & 3 == 0 {
-                EDGES[(r >> 2) as usize & 7]
-            } else {
-                (r >> 2) % (LOOSE_MAX + 1)
-            }
-        }
-        fn loose(&mut self) -> fiat_p448_loose_field_element {
-            fiat_p448_loose_field_element(core::array::from_fn(|_| self.limb()))
-        }
+    }
+
+    fn random_loose(rng: &mut Rng) -> fiat_p448_loose_field_element {
+        fiat_p448_loose_field_element(core::array::from_fn(|_| random_limb(rng)))
     }
 
     fn check_mul(a: &fiat_p448_loose_field_element, b: &fiat_p448_loose_field_element) {
@@ -326,10 +318,10 @@ mod tests {
 
     #[test]
     fn matches_fiat_on_random_loose_inputs() {
-        let mut rng = Rng(0x0123_4567_89ab_cdef);
+        let mut rng = Rng::new(0x0123_4567_89ab_cdef);
         for _ in 0..100_000 {
-            let a = rng.loose();
-            let b = rng.loose();
+            let a = random_loose(&mut rng);
+            let b = random_loose(&mut rng);
             check_mul(&a, &b);
             check_square(&a);
         }
@@ -337,11 +329,11 @@ mod tests {
 
     #[test]
     fn square_n_is_repeated_squaring() {
-        let mut rng = Rng(0xfedc_ba98_7654_3210);
+        let mut rng = Rng::new(0xfedc_ba98_7654_3210);
         for n in [0, 1, 2, 3, 27, 111] {
             // a tight starting point: square once from a loose one
             let mut a = TIGHT_ZERO;
-            fiat_p448_carry_square(&mut a, &rng.loose());
+            fiat_p448_carry_square(&mut a, &random_loose(&mut rng));
             let mut expected = a;
             for _ in 0..n {
                 let mut next = TIGHT_ZERO;

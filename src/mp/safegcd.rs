@@ -468,23 +468,17 @@ mod tests {
 
     #[test]
     fn packed_divsteps_match_reference() {
-        let mut x = 0x9e37_79b9_7f4a_7c15u64;
-        let mut next = || {
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            x
-        };
+        let mut rng = crate::tests::rng::Rng::new(0x9e37_79b9_7f4a_7c15);
         // random odd f and any g, plus g with long runs of low zero bits (no
         // swaps: the matrix entries reach 2^BATCH); eta near its starting
         // range and further out
         for i in 0..100_000 {
-            let f = next() | 1;
+            let f = rng.next_u64() | 1;
             let g = match i % 4 {
-                0 => next() << (next() % 64),
-                _ => next(),
+                0 => rng.next_u64() << (rng.next_u64() % 64),
+                _ => rng.next_u64(),
             };
-            let eta = (next() % 129) as i64 - 64;
+            let eta = (rng.next_u64() % 129) as i64 - 64;
             let (e, m) = divsteps(eta, f, g);
             let (re, rm) = divsteps_reference(eta, f, g);
             assert_eq!(

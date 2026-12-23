@@ -397,6 +397,7 @@ mod tests {
         fiat_p521_carry_mul, fiat_p521_carry_square, fiat_p521_loose_field_element as Loose,
         fiat_p521_relax, fiat_p521_tight_field_element as Tight, fiat_p521_to_bytes,
     };
+    use crate::tests::rng::Rng;
 
     const TIGHT_MAX_LO: u64 = 1 << 58;
     const TIGHT_MAX_HI: u64 = 1 << 57;
@@ -411,35 +412,25 @@ mod tests {
         out
     }
 
-    /// splitmix64, enough to spread inputs over all the limbs.
-    struct Rng(u64);
-    impl Rng {
-        fn next(&mut self) -> u64 {
-            self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-            let mut z = self.0;
-            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-            z ^ (z >> 31)
+    /// A tight limb in `0..=max`, biased towards the range edges.
+    fn random_tight_limb(rng: &mut Rng, max: u64) -> u64 {
+        let r = rng.next_u64();
+        match r & 7 {
+            0 => 0,
+            1 => 1,
+            2 => max - 1,
+            3 => max,
+            _ => (r >> 3) % (max + 1),
         }
-        /// A tight limb in `0..=max`, biased towards the range edges.
-        fn tight_limb(&mut self, max: u64) -> u64 {
-            let r = self.next();
-            match r & 7 {
-                0 => 0,
-                1 => 1,
-                2 => max - 1,
-                3 => max,
-                _ => (r >> 3) % (max + 1),
-            }
+    }
+
+    fn random_tight(rng: &mut Rng) -> [u64; 9] {
+        let mut x = [0u64; 9];
+        for limb in x[..8].iter_mut() {
+            *limb = random_tight_limb(rng, TIGHT_MAX_LO);
         }
-        fn tight(&mut self) -> [u64; 9] {
-            let mut x = [0u64; 9];
-            for limb in x[..8].iter_mut() {
-                *limb = self.tight_limb(TIGHT_MAX_LO);
-            }
-            x[8] = self.tight_limb(TIGHT_MAX_HI);
-            x
-        }
+        x[8] = random_tight_limb(rng, TIGHT_MAX_HI);
+        x
     }
 
     fn edge_cases() -> Vec<[u64; 9]> {
@@ -573,15 +564,15 @@ mod tests {
 
     #[test]
     fn matches_fiat_on_random_inputs() {
-        let mut rng = Rng(0x0123_4567_89ab_cdef);
+        let mut rng = Rng::new(0x0123_4567_89ab_cdef);
         for _ in 0..4096 {
-            let (a, b) = (rng.tight(), rng.tight());
+            let (a, b) = (random_tight(&mut rng), random_tight(&mut rng));
             check(&a, &b);
             check_square(&a);
         }
         for e in edge_cases().iter() {
             for _ in 0..256 {
-                let r = rng.tight();
+                let r = random_tight(&mut rng);
                 check(e, &r);
                 check(&r, e);
             }
@@ -591,8 +582,8 @@ mod tests {
     #[test]
     fn matches_fiat_on_long_chains() {
         // feed results back in, as the point formulas do
-        let mut rng = Rng(42);
-        let (mut x, mut y) = (Tight(rng.tight()), Tight(rng.tight()));
+        let mut rng = Rng::new(42);
+        let (mut x, mut y) = (Tight(random_tight(&mut rng)), Tight(random_tight(&mut rng)));
         let (mut fx, mut fy) = (Tight(x.0), Tight(y.0));
         for _ in 0..20000 {
             let mut t = Tight([0; 9]);
@@ -613,9 +604,9 @@ mod tests {
     #[cfg(feature = "p521r1-optimised")]
     #[test]
     fn square_n_is_repeated_squaring() {
-        let mut rng = Rng(0x1122_3344_5566_7788);
+        let mut rng = Rng::new(0x1122_3344_5566_7788);
         for n in [0, 1, 2, 3, 9, 51, 102, 519] {
-            let a = Tight(rng.tight());
+            let a = Tight(random_tight(&mut rng));
             let mut expected = a;
             for _ in 0..n {
                 expected = fiat_square_tight(&expected);

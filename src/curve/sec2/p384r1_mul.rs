@@ -292,6 +292,7 @@ mod tests {
     use crate::curve::fiat::p384_64::{
         fiat_p384_montgomery_domain_field_element as Fe, fiat_p384_mul, fiat_p384_square,
     };
+    use crate::tests::rng::Rng;
 
     const P: [u64; 6] = [
         0x0000_0000_ffff_ffff,
@@ -325,34 +326,23 @@ mod tests {
         out
     }
 
-    /// splitmix64, enough to spread inputs over all the limbs
-    struct Rng(u64);
-    impl Rng {
-        fn next(&mut self) -> u64 {
-            self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-            let mut z = self.0;
-            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-            z ^ (z >> 31)
-        }
-        /// A reduced element; biased towards the top of the range, where the
-        /// carries are, about half of the time.
-        fn fe(&mut self) -> [u64; 6] {
-            loop {
-                let mut x = [0u64; 6];
-                for l in x.iter_mut() {
-                    *l = self.next();
+    /// A reduced element; biased towards the top of the range, where the
+    /// carries are, about half of the time.
+    fn random_fe(rng: &mut Rng) -> [u64; 6] {
+        loop {
+            let mut x = [0u64; 6];
+            for l in x.iter_mut() {
+                *l = rng.next_u64();
+            }
+            if rng.next_u64() & 1 == 0 {
+                x = p_minus(&[x[0] & 0xffff, 0, 0, 0, 0, 0]);
+                x[0] = x[0].wrapping_sub(1);
+                if x == [0; 6] {
+                    continue;
                 }
-                if self.next() & 1 == 0 {
-                    x = p_minus(&[x[0] & 0xffff, 0, 0, 0, 0, 0]);
-                    x[0] = x[0].wrapping_sub(1);
-                    if x == [0; 6] {
-                        continue;
-                    }
-                }
-                if lt_p(&x) {
-                    return x;
-                }
+            }
+            if lt_p(&x) {
+                return x;
             }
         }
     }
@@ -434,15 +424,15 @@ mod tests {
 
     #[test]
     fn matches_fiat_on_random_inputs() {
-        let mut rng = Rng(0x0123_4567_89ab_cdef);
+        let mut rng = Rng::new(0x0123_4567_89ab_cdef);
         for _ in 0..4096 {
-            let (a, b) = (rng.fe(), rng.fe());
+            let (a, b) = (random_fe(&mut rng), random_fe(&mut rng));
             check(&a, &b);
             check_square(&a);
         }
         for e in edge_cases().iter() {
             for _ in 0..256 {
-                let r = rng.fe();
+                let r = random_fe(&mut rng);
                 check(e, &r);
                 check(&r, e);
             }
@@ -452,8 +442,8 @@ mod tests {
     #[test]
     fn matches_fiat_on_long_chains() {
         // feed results back in, as the point formulas do
-        let mut rng = Rng(42);
-        let (mut x, mut y) = (Fe(rng.fe()), Fe(rng.fe()));
+        let mut rng = Rng::new(42);
+        let (mut x, mut y) = (Fe(random_fe(&mut rng)), Fe(random_fe(&mut rng)));
         let (mut fx, mut fy) = (Fe(x.0), Fe(y.0));
         for _ in 0..20000 {
             let mut t = Fe([0; 6]);
