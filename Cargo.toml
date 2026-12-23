@@ -54,7 +54,7 @@ harness = false
 [features]
 default = ["sec2", "sm2", "table", "curve25519", "ristretto255", "bls12-381",
            "hash-to-curve", "bls12-381-hash-to-curve", "jubjub", "protocols",
-           "p256r1-optimised", "p384r1-optimised"]
+           "p256r1-optimised", "p384r1-optimised", "p521r1-optimised"]
 
 # Embed fixed-base (generator) precomputation tables so `Point::mul_base` uses a
 # constant-time comb (~4x faster than a variable-base scalar mult). This adds a
@@ -115,6 +115,7 @@ p521r1 = []
 # flag to support optimised handwritten implementation (replacing some fiat-crypto generated operation)
 p256r1-optimised = []
 p384r1-optimised = []
+p521r1-optimised = []
 
 # hand-written Karatsuba multiplication and squaring for the curve448 base
 # field (48 and 30 word multiplications against fiat-crypto's 98 and 56),

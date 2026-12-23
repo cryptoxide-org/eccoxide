@@ -1,5 +1,6 @@
 //! Curve p521r1 as defined over the prime field of order 2^521 - 1
 
+use super::p521r1_mul::{p521_mul, p521_square};
 use crate::curve::fiat::p521_64::*;
 use crate::curve::fiat::p521_scalar_64::*;
 use crate::curve::field::{Field, FieldSqrt, Sign};
@@ -45,19 +46,6 @@ const fn fiat_p521_carry_sub(
     fiat_p521_carry(out, &loose);
 }
 
-const fn fiat_p521_mul_tight(
-    out: &mut fiat_p521_tight_field_element,
-    a: &fiat_p521_tight_field_element,
-    b: &fiat_p521_tight_field_element,
-) {
-    let mut a_relaxed = fiat_p521_loose_field_element([0u64; FE_LIMBS_SIZE]);
-    let mut b_relaxed = fiat_p521_loose_field_element([0u64; FE_LIMBS_SIZE]);
-
-    fiat_p521_relax(&mut a_relaxed, a);
-    fiat_p521_relax(&mut b_relaxed, b);
-    fiat_p521_carry_mul(out, &a_relaxed, &b_relaxed);
-}
-
 const fn fiat_p521_carry_opp(
     out: &mut fiat_p521_tight_field_element,
     a: &fiat_p521_tight_field_element,
@@ -65,15 +53,6 @@ const fn fiat_p521_carry_opp(
     let mut loose = fiat_p521_loose_field_element([0u64; FE_LIMBS_SIZE]);
     fiat_p521_opp(&mut loose, a);
     fiat_p521_carry(out, &loose)
-}
-
-const fn fiat_p521_square_tight(
-    out: &mut fiat_p521_tight_field_element,
-    a: &fiat_p521_tight_field_element,
-) {
-    let mut loose = fiat_p521_loose_field_element([0u64; FE_LIMBS_SIZE]);
-    fiat_p521_relax(&mut loose, a);
-    fiat_p521_carry_square(out, &loose);
 }
 
 fiat_field_solinas_impl!(
@@ -89,8 +68,8 @@ fiat_field_solinas_impl!(
     fiat_p521_nonzero,
     fiat_p521_carry_add,
     fiat_p521_carry_sub,
-    fiat_p521_mul_tight,
-    fiat_p521_square_tight,
+    p521_mul,
+    p521_square,
     fiat_p521_carry_opp,
     fiat_p521_to_bytes,
     fiat_p521_from_bytes,
@@ -99,6 +78,18 @@ fiat_field_solinas_impl!(
 fiat_field_sqrt_define!(FieldElement);
 
 impl FieldElement {
+    /// `self^(2^n)`: `n` squarings, kept in registers when `p521r1-optimised` is enabled.
+    #[cfg(feature = "p521r1-optimised")]
+    fn square_n(&self, n: usize) -> Self {
+        FieldElement(super::p521r1_mul::p521_square_n(&self.0, n))
+    }
+
+    /// `self^(2^n)`: `n` squarings.
+    #[cfg(not(feature = "p521r1-optimised"))]
+    fn square_n(&self, n: usize) -> Self {
+        self.square_rep(n)
+    }
+
     /// Get the multiplicative inverse
     ///
     /// Note that 0 doesn't have a multiplicative inverse and will result in a panic
@@ -115,24 +106,24 @@ impl FieldElement {
 
         let x2 = self.square() * self;
         let x3 = x2.square() * self;
-        let x6 = x3.square_rep(3) * &x3;
-        let x9 = x6.square_rep(3) * &x3;
-        let x12 = x6.square_rep(6) * &x6;
-        let x24 = x12.square_rep(12) * &x12;
-        let x48 = x24.square_rep(24) * &x24;
-        let x51 = x48.square_rep(3) * &x3;
-        let x102 = x51.square_rep(51) * &x51;
-        let x204 = x102.square_rep(102) * &x102;
-        let x408 = x204.square_rep(204) * &x204;
-        let x510 = x408.square_rep(102) * &x102;
-        let x519 = x510.square_rep(9) * &x9;
-        x519.square_rep(2) * self
+        let x6 = x3.square_n(3) * &x3;
+        let x9 = x6.square_n(3) * &x3;
+        let x12 = x6.square_n(6) * &x6;
+        let x24 = x12.square_n(12) * &x12;
+        let x48 = x24.square_n(24) * &x24;
+        let x51 = x48.square_n(3) * &x3;
+        let x102 = x51.square_n(51) * &x51;
+        let x204 = x102.square_n(102) * &x102;
+        let x408 = x204.square_n(204) * &x204;
+        let x510 = x408.square_n(102) * &x102;
+        let x519 = x510.square_n(9) * &x9;
+        x519.square_n(2) * self
     }
 
     /// Compute the square root 'x' of the field element such that x*x = self
     pub fn sqrt(&self) -> CtOption<Self> {
         // (p+1)/4 = 1*1,0*519
-        let r = self.square_rep(519);
+        let r = self.square_n(519);
         let r2 = &r * &r;
         CtOption::from((CtEqual::ct_eq(&r2, self), r))
     }

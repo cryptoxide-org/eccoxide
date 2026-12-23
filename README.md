@@ -105,6 +105,8 @@ Optimisation features:
   p256r1 base field instead of the fiat-crypto generated ones
 * `p384r1-optimised` (default): hand-written Montgomery multiplication and squaring for the
   p384r1 base field instead of the fiat-crypto generated ones
+* `p521r1-optimised` (default): hand-written 3-way Karatsuba multiplication and parallel-carry
+  squaring for the p521r1 base field instead of the fiat-crypto generated ones
 * `curve448-optimised` (enabled by `curve448`): hand-written Karatsuba multiplication and squaring for the
   curve448 base field instead of the fiat-crypto generated ones (~15% faster X448
   and Ed448); tested against fiat-crypto but not formally verified
