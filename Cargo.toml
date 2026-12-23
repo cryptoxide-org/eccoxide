@@ -53,7 +53,8 @@ harness = false
 
 [features]
 default = ["sec2", "sm2", "table", "curve25519", "ristretto255", "bls12-381",
-           "hash-to-curve", "bls12-381-hash-to-curve", "jubjub", "protocols"]
+           "hash-to-curve", "bls12-381-hash-to-curve", "jubjub", "protocols",
+           "p256r1-optimised", "p384r1-optimised"]
 
 # Embed fixed-base (generator) precomputation tables so `Point::mul_base` uses a
 # constant-time comb (~4x faster than a variable-base scalar mult). This adds a
@@ -107,8 +108,8 @@ p192r1 = []
 p224k1 = []
 p224r1 = []
 p256k1 = []
-p256r1 = ["p256r1-optimised"]
-p384r1 = ["p384r1-optimised"]
+p256r1 = []
+p384r1 = []
 p521r1 = []
 
 # flag to support optimised handwritten implementation (replacing some fiat-crypto generated operation)
