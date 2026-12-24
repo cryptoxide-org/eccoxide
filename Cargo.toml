@@ -8,7 +8,7 @@ keywords = [ "Crypto", "Cryptography", "ECC", "Elliptic", "Curve" ]
 categories = [ "cryptography" ]
 license = "MIT/Apache-2.0"
 description = "elliptic curve cryptography (ECC) framework"
-repository = "https://github.com/vincenthz/eccoxide/"
+repository = "https://github.com/cryptoxide-org/eccoxide/"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
